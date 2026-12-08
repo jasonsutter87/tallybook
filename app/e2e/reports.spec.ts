@@ -44,7 +44,7 @@ test("A/R and A/P aging show the business, even in a book that keeps a household
   await demoBook(request);
   await api(request, "book.add_side", { scope: "household" });
 
-  const ar = await api<{ rows: { name: string }[]; totals: { current: number; days_31_60: number } }>(request, "reports.ar_aging", {});
+  const ar = await api<{ rows: { name: string }[]; totals: Record<string, number> }>(request, "reports.ar_aging", {});
   const ap = await api<{ rows: { name: string }[] }>(request, "reports.ap_aging", {});
   expect(ar.rows.length).toBeGreaterThan(0);
   expect(ap.rows.length).toBeGreaterThan(0);
@@ -53,7 +53,9 @@ test("A/R and A/P aging show the business, even in a book that keeps a household
   // Aging has no side switch: invoices and bills only exist on the business side.
   await expect(page.getByRole("tab", { name: "Household" })).toHaveCount(0);
   for (const row of ar.rows) await expect(page.getByRole("cell", { name: row.name, exact: true })).toBeVisible();
-  const owed = ar.totals.current + ar.totals.days_31_60;
+  // "Total owed to you" adds every bucket. The demo book's invoices are dated relative to today, so which
+  // buckets hold them shifts over time: compare with the whole total, never with a fixed pair of buckets.
+  const owed = Object.values(ar.totals).reduce((sum, cents) => sum + cents, 0);
   await expect(page.getByText(`$${(owed / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`).first()).toBeVisible();
 
   await go(page, "/reports/ap-aging");
